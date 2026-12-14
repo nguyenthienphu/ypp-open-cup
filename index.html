@@ -1,0 +1,311 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>YPP OPEN CUP - Ghép 2 ảnh xác nhận tham gia</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      font-family: system-ui, -apple-system, sans-serif;
+      max-width: 640px;
+      margin: 20px auto;
+      padding: 0 15px;
+      background: #f4f6f9;
+      color: #111827;
+    }
+    .box {
+      background: #fff;
+      padding: 16px;
+      border-radius: 12px;
+      margin-bottom: 16px;
+      box-shadow: 0 2px 10px rgba(0, 0, 0, 0.06);
+    }
+    label {
+      display: block;
+      font-weight: 700;
+      margin-top: 12px;
+      margin-bottom: 6px;
+    }
+    label:first-child {
+      margin-top: 0;
+    }
+    .two-col {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+    @media (max-width: 520px) {
+      .two-col {
+        grid-template-columns: 1fr;
+      }
+    }
+    select, input[type="file"], input[type="text"] {
+      width: 100%;
+      padding: 10px;
+      border-radius: 8px;
+      border: 1px solid #d1d5db;
+      font-size: 14px;
+      background: #fff;
+    }
+    button {
+      width: 100%;
+      padding: 12px;
+      margin-top: 14px;
+      border-radius: 8px;
+      border: none;
+      background: #1d4ed8;
+      color: #fff;
+      font-size: 16px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    button:disabled {
+      background: #9ca3af;
+      cursor: not-allowed;
+    }
+    canvas {
+      width: 100%;
+      height: auto;
+      border-radius: 12px;
+      background: #e5e7eb;
+      display: block;
+      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.12);
+    }
+  </style>
+</head>
+<body>
+  <h3 style="margin-top:0;">YPP OPEN CUP — Ghép 2 ảnh xác nhận tham gia</h3>
+
+  <div class="box">
+    <label for="frameSelect">1. Chọn nội dung (1 – 4):</label>
+    <select id="frameSelect">
+      <option value="1">1. ĐÔI HỖN HỢP 5.4</option>
+      <option value="2">2. ĐÔI HỖN HỢP 6.2</option>
+      <option value="3">3. ĐÔI HỖN HỢP 4.6</option>
+      <option value="4">4. ĐÔI NỮ 4.3</option>
+    </select>
+
+    <label>2. Chọn 2 ảnh người chơi (trái / phải):</label>
+    <div class="two-col">
+      <div>
+        <input type="file" id="photo1Input" accept="image/*" />
+      </div>
+      <div>
+        <input type="file" id="photo2Input" accept="image/*" />
+      </div>
+    </div>
+
+    <label>3. Nhập tên 2 người chơi (để trống nếu không cần):</label>
+    <div class="two-col">
+      <input type="text" id="player1Input" placeholder="Tên người 1 (vd: Hiển)" maxlength="18" />
+      <input type="text" id="player2Input" placeholder="Tên người 2 (vd: Thư)" maxlength="18" />
+    </div>
+
+    <button id="downloadBtn" disabled>4. Tải ảnh về máy</button>
+  </div>
+
+  <canvas id="canvas" width="1080" height="1440"></canvas>
+
+  <script>
+    const frames = {
+      1: './Đôi hỗn hợp 5.4.png',
+      2: './Đôi hỗn hợp 6.2.png',
+      3: './Đôi hỗn hợp 4.6.png',
+      4: './Đôi nữ 4.3.png'
+    };
+
+    const leftPhotoBox = { x: 65, y: 640, w: 460, h: 540 };
+    const rightPhotoBox = { x: 555, y: 640, w: 460, h: 540 };
+
+    // Điều chỉnh y (ví dụ 1030 - 1060) nếu muốn bảng tên nằm cao hơn đè lên chân/người chơi như mẫu
+    const nameConfig = {
+      y: 1080,
+      boxW: 340,
+      boxH: 58,
+      leftCenterX: 295,
+      rightCenterX: 785
+    };
+
+    const frameSelect = document.getElementById('frameSelect');
+    const photo1Input = document.getElementById('photo1Input');
+    const photo2Input = document.getElementById('photo2Input');
+    const player1Input = document.getElementById('player1Input');
+    const player2Input = document.getElementById('player2Input');
+    const downloadBtn = document.getElementById('downloadBtn');
+    const canvas = document.getElementById('canvas');
+    const ctx = canvas.getContext('2d');
+
+    let bgImg = new Image();
+    let userImg1 = null;
+    let userImg2 = null;
+
+    function loadBg() {
+      bgImg = new Image();
+      bgImg.onload = draw;
+      bgImg.src = frames[frameSelect.value];
+    }
+
+    function drawImageInBox(img, box) {
+      if (!img) return;
+      const scale = Math.max(box.w / img.width, box.h / img.height);
+      const w = img.width * scale;
+      const h = img.height * scale;
+      const x = box.x + (box.w - w) / 2;
+      const y = box.y + (box.h - h) / 2;
+
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(box.x, box.y, box.w, box.h);
+      ctx.clip();
+      ctx.drawImage(img, x, y, w, h);
+      ctx.restore();
+    }
+
+    // Vẽ đường bình hành nghiêng
+    function traceParallelogram(x, y, w, h, skew) {
+      ctx.beginPath();
+      ctx.moveTo(x + skew, y);
+      ctx.lineTo(x + w + skew, y);
+      ctx.lineTo(x + w - skew, y + h);
+      ctx.lineTo(x - skew, y + h);
+      ctx.closePath();
+    }
+
+    // Vẽ bảng tên phong cách thể thao giống ảnh mẫu: nền trắng, viền xanh đậm + vệt vàng
+    function drawNameTag(text, centerX, y, w, h, accentSide = 'left') {
+      const cleanText = text.trim();
+      if (!cleanText) return;
+
+      const x = centerX - w / 2;
+      const skew = 22;
+      const accentW = 14;
+
+      const blueGrad = ctx.createLinearGradient(x - skew, y, x + w + skew, y + h);
+      blueGrad.addColorStop(0, '#0b2d6b');
+      blueGrad.addColorStop(1, '#1d4ed8');
+
+      const goldGrad = ctx.createLinearGradient(x - skew, y, x + w + skew, y + h);
+      goldGrad.addColorStop(0, '#f59e0b');
+      goldGrad.addColorStop(0.5, '#fbbf24');
+      goldGrad.addColorStop(1, '#d97706');
+
+      ctx.save();
+
+      // 1. Nền trắng chính + bóng đổ
+      traceParallelogram(x, y, w, h, skew);
+      ctx.fillStyle = '#ffffff';
+      ctx.shadowColor = 'rgba(15, 23, 42, 0.28)';
+      ctx.shadowBlur = 12;
+      ctx.shadowOffsetY = 5;
+      ctx.fill();
+
+      // Tắt bóng cho các lớp viền/accent bên trong
+      ctx.shadowColor = 'transparent';
+
+      // 2. Cắt theo khung bình hành để vẽ vệt màu ở 2 đầu giống mẫu
+      ctx.save();
+      ctx.clip();
+
+      if (accentSide === 'left') {
+        // Bên trái: vệt xanh đậm, bên phải: vệt vàng
+        ctx.fillStyle = blueGrad;
+        ctx.fillRect(x - skew - 4, y - 2, accentW + skew + 4, h + 4);
+
+        ctx.fillStyle = goldGrad;
+        ctx.fillRect(x + w - accentW, y - 2, accentW + skew + 6, h + 4);
+      } else {
+        // Bên phải: vệt vàng bên trái hoặc xanh bên phải tùy phối cảnh
+        ctx.fillStyle = goldGrad;
+        ctx.fillRect(x - skew - 4, y - 2, accentW + skew + 4, h + 4);
+
+        ctx.fillStyle = blueGrad;
+        ctx.fillRect(x + w - accentW, y - 2, accentW + skew + 6, h + 4);
+      }
+
+      // Viền mảnh dưới đáy tạo độ nổi
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.14)';
+      ctx.fillRect(x - skew, y + h - 4, w + skew * 2, 4);
+
+      ctx.restore();
+
+      // 3. Viền ngoài mỏng sắc nét
+      traceParallelogram(x, y, w, h, skew);
+      ctx.lineWidth = 1.5;
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.9)';
+      ctx.stroke();
+
+      // 4. Chữ tên nghiêng đậm ở giữa
+      ctx.fillStyle = '#0c2d6b';
+      ctx.font = 'italic 900 34px "Segoe UI", Arial, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(cleanText, centerX, y + h / 2 + 2, w - accentW * 2 - 28);
+
+      ctx.restore();
+    }
+
+    function updateDownloadState() {
+      downloadBtn.disabled = !(userImg1 || userImg2);
+    }
+
+    function draw() {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+      if (bgImg.complete && bgImg.naturalWidth) {
+        ctx.drawImage(bgImg, 0, 0, canvas.width, canvas.height);
+      }
+
+      drawImageInBox(userImg1, leftPhotoBox);
+      drawImageInBox(userImg2, rightPhotoBox);
+
+      drawNameTag(player1Input.value, nameConfig.leftCenterX, nameConfig.y, nameConfig.boxW, nameConfig.boxH, 'left');
+      drawNameTag(player2Input.value, nameConfig.rightCenterX, nameConfig.y, nameConfig.boxW, nameConfig.boxH, 'right');
+    }
+
+    function bindPhotoInput(inputEl, onLoaded) {
+      inputEl.onchange = (e) => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = (ev) => {
+          const img = new Image();
+          img.onload = () => {
+            onLoaded(img);
+            updateDownloadState();
+            draw();
+          };
+          img.src = ev.target.result;
+        };
+        reader.readAsDataURL(file);
+      };
+    }
+
+    bindPhotoInput(photo1Input, (img) => { userImg1 = img; });
+    bindPhotoInput(photo2Input, (img) => { userImg2 = img; });
+
+    frameSelect.onchange = loadBg;
+    player1Input.oninput = draw;
+    player2Input.oninput = draw;
+
+    downloadBtn.onclick = () => {
+      try {
+        canvas.toBlob((blob) => {
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = `ypp-open-cup-khung-${frameSelect.value}.png`;
+          document.body.appendChild(a);
+          a.click();
+          document.body.removeChild(a);
+          setTimeout(() => URL.revokeObjectURL(url), 1000);
+        }, 'image/png');
+      } catch (err) {
+        alert('Do bạn đang mở file trực tiếp từ ổ cứng (file:///) nên trình duyệt khóa tải tự động.\n\nBạn chỉ cần chuột phải vào ảnh bên dưới chọn "Lưu hình ảnh thành..." hoặc chạy file qua Live Server / Hosting để bấm nút tải tự động.');
+      }
+    };
+
+    loadBg();
+  </script>
+</body>
+</html>
